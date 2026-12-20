@@ -3,6 +3,7 @@
 
     python3 jianpu_ui.py            # 启动并自动打开浏览器
     python3 jianpu_ui.py --port 9000 --no-browser
+    python3 jianpu_ui.py --host 0.0.0.0 --no-browser   # 部署到服务器，让别的机器也能访问
 """
 from __future__ import annotations
 
@@ -164,6 +165,13 @@ class Handler(BaseHTTPRequestHandler):
         if data is None:
             return
         try:
+            self._handle_post(path, data)
+        except Exception as e:  # 意外错误也要回一个响应，否则浏览器只会显示 Failed to fetch
+            sys.stderr.write(f"{path} 出错：{e!r}\n")
+            self._json({"error": f"服务器内部错误：{e}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
+
+    def _handle_post(self, path, data):
+        try:
             score = score_from_request(data)
             result = None
             if path == "/api/parse":
@@ -194,14 +202,18 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="简谱播放器网页界面")
     ap.add_argument("--port", type=int, default=int(os.environ.get("PORT") or 8765),
                     help="端口，被占用时自动往后找（默认 8765，或环境变量 PORT）")
+    ap.add_argument("--host", default=os.environ.get("HOST") or "127.0.0.1",
+                    help="监听地址：默认 127.0.0.1 只允许本机访问；部署到服务器或容器里用 0.0.0.0（或环境变量 HOST）")
     ap.add_argument("--no-browser", action="store_true", help="不自动打开浏览器")
     args = ap.parse_args(argv)
 
     # 由外部（如预览工具）通过 PORT 指定时严格使用该端口，否则被占用就往后找
     port = args.port if os.environ.get("PORT") else pick_port(args.port)
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    url = f"http://127.0.0.1:{port}/"
+    httpd = ThreadingHTTPServer((args.host, port), Handler)
+    url = f"http://{'127.0.0.1' if args.host in ('0.0.0.0', '::', '') else args.host}:{port}/"
     print(f"简谱播放器已启动：{url}  （Ctrl+C 退出）", flush=True)
+    if args.host in ("0.0.0.0", "::", ""):
+        print(f"正在监听所有网卡，其他机器用 http://<这台机器的地址>:{port}/ 访问", flush=True)
     if not args.no_browser:
         webbrowser.open(url)
     try:

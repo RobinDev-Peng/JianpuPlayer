@@ -321,10 +321,20 @@ const request = () => ({
   loop: $('#loop').checked,
   mute: [...muted].filter(n => !parsed || parsed.tracks.some(t => t.name === n)),
 });
+// 这个页面要靠 jianpu_ui.py 提供的 /api 接口才能解析和合成；连不上时给出看得懂的原因
+const NO_BACKEND = location.protocol === 'file:'
+  ? '这是直接打开的 index.html，没有后端服务。请在项目目录运行 python3 jianpu_ui.py，再访问它打印的地址。'
+  : '连不上简谱后端（/api 接口）。请确认 python3 jianpu_ui.py 正在运行，并且访问的是它打印的地址；' +
+    '只部署静态网页（如 GitHub Pages、Vercel 静态站点）是不能用的。';
 async function post(path, body) {
-  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let r;
+  try {
+    r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  } catch {
+    throw new Error(NO_BACKEND);
+  }
   if (!r.ok) {
-    let msg = `请求失败（${r.status}）`;
+    let msg = [404, 405, 501].includes(r.status) ? `${NO_BACKEND}（HTTP ${r.status}）` : `请求失败（${r.status}）`;
     try { msg = (await r.json()).error || msg; } catch {}
     throw new Error(msg);
   }
@@ -750,7 +760,7 @@ $('#save').onclick = () => download(new Blob([ed.value], { type: 'text/plain;cha
   safeName(parsed && parsed.title) + '.txt');
 
 let examples = [];
-fetch('/api/examples').then(r => r.json()).then(list => {
+fetch('/api/examples').then(r => r.json()).catch(() => []).then(list => {
   examples = list;
   for (const ex of list) {
     const o = document.createElement('option'); o.value = ex.name; o.textContent = ex.name; $('#examples').appendChild(o);
