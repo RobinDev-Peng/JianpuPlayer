@@ -1,0 +1,10 @@
+__pycache__/
+*.wav
+.DS_Store
+
+# 自己写的曲子不进仓库（examples/ 里只留演示格式的短曲）
+examples/Business as Usual.txt
+examples/四季主题联奏.txt
+
+# 本机开发配置
+.claude/
